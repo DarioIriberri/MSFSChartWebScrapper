@@ -7,6 +7,7 @@ from scrapper_netherlands import NetherlandsScraper
 from scrapper_austria import AustriaScraper
 from scrapper_switzerland import SwitzerlandScraper
 from scrapper_uk import UKScraper
+from scrapper_ireland import IrelandScraper
 
 BASE_DIR = r"Z:\MSFS2020\Airports"
 
@@ -46,6 +47,10 @@ def download_uk():
     print("\n--- Processing United Kingdom ---")
     UKScraper(BASE_DIR).execute(headless=True)
 
+def download_ireland():
+    print("\n--- Processing Ireland ---")
+    IrelandScraper(BASE_DIR).execute(headless=True)
+
 if __name__ == "__main__":
     print("=== STARTING AIP CHARTS DOWNLOAD ===")
 
@@ -58,6 +63,7 @@ if __name__ == "__main__":
     # download_netherlands()
     # download_austria()
     # download_switzerland()
-    download_uk()
+    # download_uk()
+    download_ireland()
 
     print("\n=== ALL PROCESSES COMPLETED! ===")
