@@ -9,7 +9,7 @@ URL = "file:///Z:/Downloads/1795174847862_AIS_EAIP_ISO_26NOV2026/eAIP/html/eAIP/
 class PortugalScraper(BaseAIPScraper):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.allowed_types = (
+        self.allowed_tokens = (
             "AERODROME CHART",
             "PARKING",
             "GROUND MOVEMENT",

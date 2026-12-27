@@ -14,7 +14,7 @@ class GermanyScraper(BaseAIPScraper):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Match both ICAO/generic short codes and DFS long chart titles
-        self.allowed_types = (
+        self.allowed_tokens = (
             "ADC",
             "GROUND",
             "GROUND MOVEMENT CHART",
@@ -62,18 +62,6 @@ class GermanyScraper(BaseAIPScraper):
                 return urljoin(page.url, href)
         return None
 
-    def _is_allowed_chart(self, title: str, url: str) -> bool:
-        haystack = f"{title} {url}".upper()
-
-        # Drop tabular descriptions, FAS data blocks, and non-chart route sheets
-        if any(bad in haystack for bad in self.excluded_tokens):
-            return False
-
-        if not self.allowed_types:
-            return True
-
-        return any(token.upper() in haystack for token in self.allowed_types)
-
     def process_airport(self, page, icao: str):
         icao = icao.upper()
         chapter_url = self._find_dfs_chapter_url(page, icao)
@@ -110,8 +98,6 @@ class GermanyScraper(BaseAIPScraper):
                 slug = full_url.split("/")[-1].split("?")[0]
                 title = unquote(slug)
 
-            if not self._is_allowed_chart(title, full_url):
-                continue
 
             charts.append((full_url, title))
 

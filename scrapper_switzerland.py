@@ -13,7 +13,7 @@ PASSWORD = "derpderp"
 class SwitzerlandScraper(BaseAIPScraper):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.allowed_types = (
+        self.allowed_tokens = (
             "AERODROME CHART",
             "PARKING",
             "GROUND MOVEMENT CHART",

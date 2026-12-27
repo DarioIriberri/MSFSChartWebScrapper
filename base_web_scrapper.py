@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
-import os
 import time
+import os
 from pathlib import Path
 import requests
 import shutil
@@ -12,7 +12,8 @@ from playwright.sync_api import sync_playwright
 class BaseAIPScraper(ABC):
     def __init__(self, base_dir: str):
         self.base_dir = Path(base_dir)
-        self.allowed_types = ("ADC", "APDC", "GMC", "IAC", "SID", "STAR", "TRANSITION")
+        self.allowed_tokens = ("ADC", "APDC", "GMC", "IAC", "SID", "STAR", "TRANSITION")
+        self.excluded_tokens = ()
 
     @abstractmethod
     def get_icao_prefixes(self) -> str:
@@ -33,11 +34,19 @@ class BaseAIPScraper(ABC):
         ).strip()
         return " ".join(clean_str.split())
 
-    from pathlib import Path
-    import shutil
-    from urllib.parse import urlparse
-    from urllib.request import url2pathname
-    import requests
+    def _is_allowed_chart(self, title: str) -> bool:
+        upper_title = (title or "").upper()
+        # Drop tabular descriptions, FAS data blocks, and non-chart route sheets
+        if self.excluded_tokens and any(
+            bad.upper() in upper_title for bad in self.excluded_tokens
+        ):
+            return False
+
+        if not self.allowed_tokens:
+            return True
+
+        return any(token.upper() in upper_title for token in self.allowed_tokens)
+
 
     def download_file(self, full_url: str, file_path: Path, page=None) -> bool:
         """Downloads a file over HTTP(S) or copies it directly when using a local file:// URL."""
@@ -87,12 +96,12 @@ class BaseAIPScraper(ABC):
                     if not icao.startswith(prefix):
                         continue
 
-                    print(f"Processing airport: {icao} ({folder_name})")
+                    print(f"Processing airport: {icao} ({folder_name})\n")
 
                     charts_dir = folder_path / "Charts"
                     # --- CHECK IF CHARTS FOLDER EXISTS AND IS NOT EMPTY ---
                     if charts_dir.exists() and any(charts_dir.glob("*.pdf")):
-                        print(f"Skipping {icao} ({folder_name}): 'Charts' folder already exists and contains files.")
+                        print(f"Skipping {icao} ({folder_name}): 'Charts' folder already exists and contains files.\n")
                         continue
                     # ------------------------------------------
                     charts_dir.mkdir(exist_ok=True)
@@ -119,7 +128,7 @@ class BaseAIPScraper(ABC):
 
                             # --- GLOBAL FILTER ---
                             # Verify if file name contains one of the allowed types
-                            if not any(chart_type in filename.upper() for chart_type in self.allowed_types):
+                            if not self._is_allowed_chart(filename.upper()):
                                 continue
                             # ---------------------
 
@@ -129,10 +138,11 @@ class BaseAIPScraper(ABC):
                             if self.download_file(full_url, file_path, page):
                                 downloaded_count += 1
                                 time.sleep(pause)
+                            # downloaded_count += 1
 
                             pass
 
-                        print(f"-> Success! {downloaded_count} charts saved in {charts_dir}\n")
+                        print(f"\n-> Success! {downloaded_count} charts saved in {charts_dir}\n")
 
                     except Exception as e:
                         print(f"Error processing {icao}: {e}\n")

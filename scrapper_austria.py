@@ -9,7 +9,7 @@ URL = "https://eaip.austrocontrol.at/lo/261030/"
 class AustriaScraper(BaseAIPScraper):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.allowed_types = (
+        self.allowed_tokens = (
             "AERODROME CHART",
             "PARKING/DOCKING",
             "GROUND MOVEMENT",
