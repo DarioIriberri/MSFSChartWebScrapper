@@ -10,53 +10,54 @@ from scrapper_uk import UKScraper
 from scrapper_ireland import IrelandScraper
 
 BASE_DIR = r"Z:\MSFS2020\Airports"
+UPDATE_CHARTS = True
 
 def download_spain():
     print("\n--- Processing Spain ---")
-    SpainScraper(BASE_DIR).execute(headless=True)
+    SpainScraper(BASE_DIR).execute(headless=True, update_charts=UPDATE_CHARTS)
 
 def download_france():
     print("\n--- Processing France ---")
-    FranceScraper(BASE_DIR).execute(headless=True)
+    FranceScraper(BASE_DIR).execute(headless=True, update_charts=UPDATE_CHARTS)
 
 def download_italy():
     print("\n--- Processing Italy ---")
-    ItalyScraper(BASE_DIR).execute(headless=True)
+    ItalyScraper(BASE_DIR).execute(headless=True, update_charts=UPDATE_CHARTS)
 
 def download_germany():
     print("\n--- Processing Germany ---")
-    GermanyScraper(BASE_DIR).execute(headless=True)
+    GermanyScraper(BASE_DIR).execute(headless=True, update_charts=UPDATE_CHARTS)
 
 def download_portugal():
     print("\n--- Processing Portugal ---")
-    PortugalScraper(BASE_DIR).execute(headless=True)
+    PortugalScraper(BASE_DIR).execute(headless=True, update_charts=UPDATE_CHARTS)
 
 def download_netherlands():
     print("\n--- Processing Netherlands ---")
-    NetherlandsScraper(BASE_DIR).execute(headless=False)
+    NetherlandsScraper(BASE_DIR).execute(headless=False, update_charts=UPDATE_CHARTS)
 
 def download_austria():
     print("\n--- Processing Austria ---")
-    AustriaScraper(BASE_DIR).execute(headless=True)
+    AustriaScraper(BASE_DIR).execute(headless=True, update_charts=UPDATE_CHARTS)
 
 def download_switzerland():
     print("\n--- Processing Switzerland ---")
-    SwitzerlandScraper(BASE_DIR).execute(headless=True)
+    SwitzerlandScraper(BASE_DIR).execute(headless=True, update_charts=UPDATE_CHARTS)
 
 def download_uk():
     print("\n--- Processing United Kingdom ---")
-    UKScraper(BASE_DIR).execute(headless=True)
+    UKScraper(BASE_DIR).execute(headless=True, update_charts=UPDATE_CHARTS)
 
 def download_ireland():
     print("\n--- Processing Ireland ---")
-    IrelandScraper(BASE_DIR).execute(headless=True)
+    IrelandScraper(BASE_DIR).execute(headless=True, update_charts=UPDATE_CHARTS)
 
 if __name__ == "__main__":
     print("=== STARTING AIP CHARTS DOWNLOAD ===")
 
     # Comment or uncomment based on what you want to execute
     # download_spain()
-    # download_france()
+    download_france()
     # download_italy()
     # download_germany()
     # download_portugal()
@@ -64,6 +65,6 @@ if __name__ == "__main__":
     # download_austria()
     # download_switzerland()
     # download_uk()
-    download_ireland()
+    # download_ireland()
 
     print("\n=== ALL PROCESSES COMPLETED! ===")

@@ -47,7 +47,6 @@ class BaseAIPScraper(ABC):
 
         return any(token.upper() in upper_title for token in self.allowed_tokens)
 
-
     def download_file(self, full_url: str, file_path: Path, page=None) -> bool:
         """Downloads a file over HTTP(S) or copies it directly when using a local file:// URL."""
         try:
@@ -77,7 +76,7 @@ class BaseAIPScraper(ABC):
 
         return False
 
-    def execute(self, headless=True, pause=1):
+    def execute(self, headless=True, update_charts=False, pause=1):
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=headless)
             context = browser.new_context()
@@ -99,8 +98,10 @@ class BaseAIPScraper(ABC):
                     print(f"Processing airport: {icao} ({folder_name})\n")
 
                     charts_dir = folder_path / "Charts"
+                    existing_pdfs = list(charts_dir.glob("*.pdf")) if charts_dir.exists() else []
+
                     # --- CHECK IF CHARTS FOLDER EXISTS AND IS NOT EMPTY ---
-                    if charts_dir.exists() and any(charts_dir.glob("*.pdf")):
+                    if existing_pdfs and not update_charts:
                         print(f"Skipping {icao} ({folder_name}): 'Charts' folder already exists and contains files.\n")
                         continue
                     # ------------------------------------------
@@ -109,10 +110,10 @@ class BaseAIPScraper(ABC):
                     try:
                         charts = self.process_airport(page, icao)
 
-                        downloaded_count = 0
+                        # Build candidate list first so we don't wipe existing PDFs if everything gets filtered out
+                        candidates = []
                         seen_urls = set()
-
-                        for full_url, desc_text in charts:
+                        for full_url, desc_text in charts or []:
                             if not full_url or full_url in seen_urls:
                                 continue
                             seen_urls.add(full_url)
@@ -123,24 +124,36 @@ class BaseAIPScraper(ABC):
                             else:
                                 filename = full_url.split("/")[-1].split("?")[0]
                                 filename = self.clean_name(filename)
-                                if not filename.endswith(".pdf"):
-                                    filename = f"{icao}_chart_{downloaded_count + 1}.pdf"
+                                if not filename.lower().endswith(".pdf"):
+                                    filename = f"{icao}_chart_{len(candidates) + 1}.pdf"
 
-                            # --- GLOBAL FILTER ---
-                            # Verify if file name contains one of the allowed types
                             if not self._is_allowed_chart(filename.upper()):
                                 continue
-                            # ---------------------
 
+                            candidates.append((full_url, filename))
+
+                        if update_charts and existing_pdfs:
+                            if candidates:
+                                deleted_count = 0
+                                for pdf_file in existing_pdfs:
+                                    try:
+                                        pdf_file.unlink()
+                                        deleted_count += 1
+                                    except OSError as del_err:
+                                        print(f"  Warning: could not delete {pdf_file.name}: {del_err}")
+                                print(f"Removed {deleted_count} existing PDF(s) in {charts_dir} for refresh.")
+                            else:
+                                print(f"Warning: no valid charts matched for {icao}; keeping {len(existing_pdfs)} existing PDF(s).\n")
+                                continue
+
+                        downloaded_count = 0
+                        for full_url, filename in candidates:
                             print(filename.upper())
                             file_path = charts_dir / filename
 
                             if self.download_file(full_url, file_path, page):
                                 downloaded_count += 1
                                 time.sleep(pause)
-                            # downloaded_count += 1
-
-                            pass
 
                         print(f"\n-> Success! {downloaded_count} charts saved in {charts_dir}\n")
 

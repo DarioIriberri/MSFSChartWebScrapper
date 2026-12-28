@@ -3,7 +3,8 @@ import time
 from pathlib import Path
 from base_web_scrapper import BaseAIPScraper
 
-URL = "https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_29_OCT_2026/FRANCE/AIRAC-2026-10-29/html/eAIP/"
+# URL = "https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_29_OCT_2026/FRANCE/AIRAC-2026-10-29/html/eAIP/"
+URL = "https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_24_DEC_2026/FRANCE/AIRAC-2026-12-24/html/eAIP/"
 
 class FranceScraper(BaseAIPScraper):
     def get_icao_prefixes(self) -> tuple:
