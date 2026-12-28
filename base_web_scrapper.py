@@ -87,9 +87,9 @@ class BaseAIPScraper(ABC):
             prefix = self.get_icao_prefixes()
 
             for folder_name in os.listdir(self.base_dir):
-                folder_path = self.base_dir / folder_name
+                charts_dir = self.base_dir / folder_name
 
-                if folder_path.is_dir() and len(folder_name) >= 4:
+                if charts_dir.is_dir() and len(folder_name) >= 4:
                     icao = folder_name[:4].upper()
 
                     if not icao.startswith(prefix):
@@ -97,7 +97,6 @@ class BaseAIPScraper(ABC):
 
                     print(f"Processing airport: {icao} ({folder_name})\n")
 
-                    charts_dir = folder_path / "Charts"
                     existing_pdfs = list(charts_dir.glob("*.pdf")) if charts_dir.exists() else []
 
                     # --- CHECK IF CHARTS FOLDER EXISTS AND IS NOT EMPTY ---

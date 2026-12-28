@@ -3,7 +3,8 @@ import time
 from pathlib import Path
 from base_web_scrapper import BaseAIPScraper
 
-URL = "https://eaip.austrocontrol.at/lo/261030/"
+# URL = "https://eaip.austrocontrol.at/lo/261030/"
+URL = "https://eaip.austrocontrol.at/lo/261225/"
 
 
 class AustriaScraper(BaseAIPScraper):

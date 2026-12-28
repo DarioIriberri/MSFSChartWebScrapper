@@ -9,7 +9,7 @@ from scrapper_switzerland import SwitzerlandScraper
 from scrapper_uk import UKScraper
 from scrapper_ireland import IrelandScraper
 
-BASE_DIR = r"Z:\MSFS2020\Airports"
+BASE_DIR = r"Z:\MSFS2020\Airports\Airport Charts"
 UPDATE_CHARTS = True
 
 def download_spain():
@@ -57,12 +57,12 @@ if __name__ == "__main__":
 
     # Comment or uncomment based on what you want to execute
     # download_spain()
-    download_france()
+    # download_france()
     # download_italy()
     # download_germany()
     # download_portugal()
     # download_netherlands()
-    # download_austria()
+    download_austria()
     # download_switzerland()
     # download_uk()
     # download_ireland()
