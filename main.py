@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from scrapper_spain import SpainScraper
 from scrapper_france import FranceScraper
 from scrapper_italy import ItalyScraper
@@ -12,60 +14,57 @@ from scrapper_ireland import IrelandScraper
 BASE_DIR = r"Z:\MSFS2020\Airports\Airport Charts"
 OVERWRITE_CHARTS = False
 DEBUG = False
+PAUSE = 1
 
-def download_spain():
-    print("\n--- Processing Spain ---")
-    SpainScraper(BASE_DIR, DEBUG).execute(headless=True, overwrite_charts=OVERWRITE_CHARTS)
 
-def download_france():
-    print("\n--- Processing France ---")
-    FranceScraper(BASE_DIR, DEBUG).execute(headless=True, overwrite_charts=OVERWRITE_CHARTS)
+@dataclass(frozen=True)
+class CountryJob:
+    key: str
+    label: str
+    scraper_cls: type
+    headless: bool = True
 
-def download_italy():
-    print("\n--- Processing Italy ---")
-    ItalyScraper(BASE_DIR, DEBUG).execute(headless=True, overwrite_charts=OVERWRITE_CHARTS)
 
-def download_germany():
-    print("\n--- Processing Germany ---")
-    GermanyScraper(BASE_DIR, DEBUG).execute(headless=True, overwrite_charts=OVERWRITE_CHARTS)
+COUNTRIES = [
+    CountryJob("spain", "Spain", SpainScraper),
+    CountryJob("france", "France", FranceScraper),
+    CountryJob("italy", "Italy", ItalyScraper),
+    CountryJob("germany", "Germany", GermanyScraper),
+    CountryJob("portugal", "Portugal", PortugalScraper),
+    CountryJob("netherlands", "Netherlands", NetherlandsScraper, headless=False),
+    CountryJob("austria", "Austria", AustriaScraper),
+    CountryJob("switzerland", "Switzerland", SwitzerlandScraper),
+    CountryJob("uk", "United Kingdom", UKScraper),
+    CountryJob("ireland", "Ireland", IrelandScraper),
+]
 
-def download_portugal():
-    print("\n--- Processing Portugal ---")
-    PortugalScraper(BASE_DIR, DEBUG).execute(headless=True, overwrite_charts=OVERWRITE_CHARTS)
 
-def download_netherlands():
-    print("\n--- Processing Netherlands ---")
-    NetherlandsScraper(BASE_DIR, DEBUG).execute(headless=False, overwrite_charts=OVERWRITE_CHARTS)
+def run_countries(selected_keys: list[str] | set[str] | None = None) -> None:
+    if selected_keys is None:
+        jobs = COUNTRIES
+    elif isinstance(selected_keys, list):
+        by_key = {job.key: job for job in COUNTRIES}
+        jobs = [by_key[k] for k in selected_keys if k in by_key]
+    else:
+        jobs = [job for job in COUNTRIES if job.key in selected_keys]
 
-def download_austria():
-    print("\n--- Processing Austria ---")
-    AustriaScraper(BASE_DIR, DEBUG).execute(headless=True, overwrite_charts=OVERWRITE_CHARTS)
+    for job in jobs:
+        print(f"\n--- Processing {job.label} ---")
+        scraper = job.scraper_cls(BASE_DIR, DEBUG)
+        scraper.execute(
+            headless=job.headless,
+            overwrite_charts=OVERWRITE_CHARTS,
+            pause=PAUSE,
+        )
 
-def download_switzerland():
-    print("\n--- Processing Switzerland ---")
-    SwitzerlandScraper(BASE_DIR, DEBUG).execute(headless=True, overwrite_charts=OVERWRITE_CHARTS)
-
-def download_uk():
-    print("\n--- Processing United Kingdom ---")
-    UKScraper(BASE_DIR, DEBUG).execute(headless=True, overwrite_charts=OVERWRITE_CHARTS)
-
-def download_ireland():
-    print("\n--- Processing Ireland ---")
-    IrelandScraper(BASE_DIR, DEBUG).execute(headless=True, overwrite_charts=OVERWRITE_CHARTS)
 
 if __name__ == "__main__":
     print("=== STARTING AIP CHARTS DOWNLOAD ===")
 
-    # Comment or uncomment based on what you want to execute
-    # download_spain()
-    download_france()
-    # download_italy()
-    # download_germany()
-    # download_portugal()
-    # download_netherlands()
-    # download_austria()
-    # download_switzerland()
-    # download_uk()
-    # download_ireland()
+    # Run a subset without commenting/uncommenting functions
+    # run_countries(["spain", "italy", "france"])
+    run_countries(["germany"])
+    # Or run everything:
+    # run_countries()
 
     print("\n=== ALL PROCESSES COMPLETED! ===")

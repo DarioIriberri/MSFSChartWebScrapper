@@ -1,19 +1,21 @@
-import time
+import time, re
 from urllib.parse import urljoin, unquote
-from urllib.parse import urljoin
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 from base_web_scrapper import BaseAIPScraper
 from bs4 import BeautifulSoup
 
-EAIP_MENU_URL = "https://onlineservices.enav.it/enavWebPortalStatic/AIP/AIP/(A11-26)_2026_10_29/eAIP/menu.html"
-USERNAME = "derp@gmail.com"
-PASSWORD = "derp"
+# EAIP_MENU_URL = "https://onlineservices.enav.it/enavWebPortalStatic/AIP/AIP/(A11-26)_2026_10_29/eAIP/menu.html"
+# EAIP_MENU_URL = "https://onlineservices.enav.it/enavWebPortalStatic/AIP/AIP/(A13-26)_2026_12_24/eAIP/menu.html"
+URL = "https://onlineservices.enav.it/enavWebPortalStatic/AIP/AIP/default.html"
+USERNAME = "lesterice@gmail.com"
+PASSWORD = "passWORD1234"
 
 
 class ItalyScraper(BaseAIPScraper):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.menu_html = ""
+        self.current_url = None
         # Broaden allowed types with keywords found in ENAV chart titles
         self.allowed_tokens = (
             "SID",
@@ -30,13 +32,28 @@ class ItalyScraper(BaseAIPScraper):
     def get_icao_prefixes(self) -> tuple:
         return ("LI",)
 
+    def get_current_url(self, page) -> str:
+        if self.current_url:
+            return self.current_url
+
+        return self.get_current_url_online(page)
+
+    def get_current_url_online(self, page):
+        # Load the AIRAC index page and grab the green-highlighted active cycle
+        page.goto(URL, wait_until="domcontentloaded", timeout=30000)
+        href = page.locator('td[style*="#ADFF2F"] a').first.get_attribute("href")
+        final_url = urljoin(page.url, href.replace("\\", "/"))
+        final_url = urljoin(final_url, "eAIP/menu.html")
+
+        return final_url
+
     def setup_session(self, page) -> str:
         """Launches a visible Chromium instance, handles Oracle Cloud login if required,
 
         waits for manual 2FA entry, and retrieves the e-AIP menu HTML content.
         """
-        print(f"[INFO] Navigating to e-AIP Portal: {EAIP_MENU_URL}")
-        page.goto(EAIP_MENU_URL)
+        print(f"[INFO] Navigating to e-AIP Portal: {URL}")
+        page.goto(URL)
 
         # Detect if redirected to Oracle Identity Cloud Service login
         if (
@@ -97,11 +114,12 @@ class ItalyScraper(BaseAIPScraper):
                 )
                 return ""
 
-        # Ensure we are on the target menu frame URL
-        if page.url != EAIP_MENU_URL:
-            page.goto(EAIP_MENU_URL)
+        # Resolve active AIRAC menu URL and load its HTML instead of default.html
+        self.current_url = self.get_current_url_online(page)
+        if page.url != self.current_url:
+            page.goto(self.current_url, wait_until="domcontentloaded", timeout=30000)
 
-        page.wait_for_load_state("networkidle")
+        page.wait_for_load_state("networkidle", timeout=15000)
 
         # Extract full HTML source of the e-AIP menu
         html_content = page.content()
@@ -112,8 +130,6 @@ class ItalyScraper(BaseAIPScraper):
         # Keep session open briefly to allow inspection/further navigation
         time.sleep(3)
 
-        # with open("C:/enav.html", "w", encoding="utf-8") as f:
-        #     f.write(html_content)
         self.menu_html = html_content
         return html_content
 
@@ -123,9 +139,8 @@ class ItalyScraper(BaseAIPScraper):
         navigates directly to its e-AIP document page, and extracts all PDF links
         as tuples of (url, title/description).
         """
-        import re
-
         icao = icao.upper()
+        # Parse cached menu HTML rather than the menu URL string
         soup = BeautifulSoup(self.menu_html, "html.parser")
 
         # Search for the anchor tag whose href contains 'LI-AD' and the specified ICAO code
@@ -143,7 +158,7 @@ class ItalyScraper(BaseAIPScraper):
 
         # Build the absolute URL using the menu base URL
         relative_href = target_a["href"]
-        airport_url = urljoin(EAIP_MENU_URL, relative_href)
+        airport_url = urljoin(self.current_url, relative_href)
         print(f"[+] Navigating directly to airport page for {icao}: {airport_url}")
 
         # Navigate directly to the airport's specific HTML page via Playwright with a timeout

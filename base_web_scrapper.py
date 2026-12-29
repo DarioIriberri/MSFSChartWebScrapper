@@ -7,6 +7,7 @@ import shutil
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 from playwright.sync_api import sync_playwright
+from urllib.parse import unquote
 
 
 class BaseAIPScraper(ABC):
@@ -54,12 +55,13 @@ class BaseAIPScraper(ABC):
 
     def download_file(self, full_url: str, file_path: Path, page=None) -> bool:
         """Downloads a file over HTTP(S) or copies it directly when using a local file:// URL."""
+        readable_url = unquote(full_url)
         try:
             parsed = urlparse(full_url)
             if parsed.scheme == "file":
                 local_source = Path(url2pathname(parsed.path))
                 if not local_source.is_file():
-                    print(f"  Local file not found: {local_source}")
+                    print(f"  [FAIL] {file_path.name} -> Local file not found: {local_source}")
                     return False
                 shutil.copy2(local_source, file_path)
                 return True
@@ -70,14 +72,16 @@ class BaseAIPScraper(ABC):
                     with open(file_path, "wb") as f:
                         f.write(response.body())
                     return True
+                print(f"  [FAIL] {file_path.name} -> HTTP {response.status} ({readable_url})")
             else:
                 response = requests.get(full_url, timeout=15, verify=True)
                 if response.status_code == 200:
                     with open(file_path, "wb") as f:
                         f.write(response.content)
                     return True
+                print(f"  [FAIL] {file_path.name} -> HTTP {response.status_code} ({readable_url})")
         except Exception as e:
-            print(f"  Error downloading {full_url}: {e}")
+            print(f"  [FAIL] {file_path.name} -> {e} ({readable_url})")
 
         return False
 
@@ -102,19 +106,12 @@ class BaseAIPScraper(ABC):
 
                     print(f"Processing airport: {icao} ({folder_name})\n")
 
-                    existing_pdfs = list(charts_dir.glob("*.pdf")) if charts_dir.exists() else []
-
-                    # --- CHECK IF CHARTS FOLDER EXISTS AND IS NOT EMPTY ---
-                    if existing_pdfs and not overwrite_charts:
-                        print(f"Skipping {icao} ({folder_name}): Charts folder already contains files.\n")
-                        continue
-                    # ------------------------------------------
                     charts_dir.mkdir(exist_ok=True)
 
                     try:
                         charts = self.process_airport(page, icao)
 
-                        # Build candidate list first so we don't wipe existing PDFs if everything gets filtered out
+                        # Build candidate list first so we don't touch existing PDFs if everything gets filtered out
                         candidates = []
                         seen_urls = set()
                         for full_url, desc_text in charts or []:
@@ -136,35 +133,40 @@ class BaseAIPScraper(ABC):
 
                             candidates.append((full_url, filename))
 
-                        if self.is_debug:
-                            print(f"Debug is on, won't delete anything.\n")
-                        else:
-                            if overwrite_charts and existing_pdfs:
-                                if candidates:
-                                    deleted_count = 0
-                                    for pdf_file in existing_pdfs:
-                                        try:
-                                            pdf_file.unlink()
-                                            deleted_count += 1
-                                        except OSError as del_err:
-                                            print(f"  Warning: could not delete {pdf_file.name}: {del_err}")
-                                    print(f"Removed {deleted_count} existing PDF(s) in {charts_dir} for refresh.")
-                                else:
-                                    print(f"Warning: no valid charts matched for {icao}; keeping {len(existing_pdfs)} existing PDF(s).\n")
-                                    continue
+                        if not candidates:
+                            existing_count = len(list(charts_dir.glob("*.pdf")))
+                            print(
+                                f"Warning: no valid charts matched for {icao}; "
+                                f"keeping {existing_count} existing PDF(s).\n"
+                            )
+                            continue
 
                         downloaded_count = 0
+                        skipped_count = 0
+                        failed_count = 0
                         for full_url, filename in candidates:
-                            print(filename.upper())
                             file_path = charts_dir / filename
 
+                            # Skip existing non-empty PDFs when overwrite is disabled
+                            if not overwrite_charts and file_path.exists() and file_path.stat().st_size > 0:
+                                print(f"[SKIPPED] {filename.upper()}")
+                                skipped_count += 1
+                                continue
+
                             if self.is_debug:
+                                print(f"[DEBUG] {filename.upper()}")
                                 downloaded_count += 1
                             elif self.download_file(full_url, file_path, page):
+                                print(f"[OK] {filename.upper()}")
                                 downloaded_count += 1
                                 time.sleep(pause)
+                            else:
+                                failed_count += 1
 
-                        print(f"\n-> Success! {downloaded_count} charts saved in {charts_dir}\n")
+                        print(
+                            f"\n-> Done! {downloaded_count} saved, {skipped_count} skipped, "
+                            f"{failed_count} failed in {charts_dir}\n"
+                        )
 
                     except Exception as e:
                         print(f"Error processing {icao}: {e}\n")

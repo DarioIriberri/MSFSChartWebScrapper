@@ -7,7 +7,7 @@ from urllib.parse import unquote, urljoin
 from PIL import Image, ImageFilter
 from base_web_scrapper import BaseAIPScraper
 
-AERO_IFR_URL = "https://aip.aero/de/en/ifr/"
+URL = "https://aip.aero/de/en/ifr/"
 
 
 class GermanyScraper(BaseAIPScraper):
@@ -47,12 +47,15 @@ class GermanyScraper(BaseAIPScraper):
     def get_icao_prefixes(self) -> tuple:
         return ("ED",)
 
+    def get_current_url(self, page) -> str:
+        return URL
+
     def setup_session(self, page):
         pass
 
     def _find_dfs_chapter_url(self, page, icao: str) -> str | None:
         icao = icao.upper()
-        target_url = f"{AERO_IFR_URL}?{icao}"
+        target_url = f"{URL}?{icao}"
         page.goto(target_url, wait_until="networkidle", timeout=30000)
 
         links = page.locator("a[href]").all()
