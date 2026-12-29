@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 
 class BaseAIPScraper(ABC):
-    def __init__(self, base_dir, debug: str):
+    def __init__(self, base_dir, debug: bool):
         self.base_dir = Path(base_dir)
         self.is_debug = debug
         self.allowed_tokens = ("ADC", "APDC", "GMC", "IAC", "SID", "STAR", "TRANSITION")
@@ -81,7 +81,7 @@ class BaseAIPScraper(ABC):
 
         return False
 
-    def execute(self, headless=True, update_charts=False, pause=1):
+    def execute(self, headless=True, overwrite_charts=False, pause=1):
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=headless)
             context = browser.new_context()
@@ -105,7 +105,7 @@ class BaseAIPScraper(ABC):
                     existing_pdfs = list(charts_dir.glob("*.pdf")) if charts_dir.exists() else []
 
                     # --- CHECK IF CHARTS FOLDER EXISTS AND IS NOT EMPTY ---
-                    if existing_pdfs and not update_charts:
+                    if existing_pdfs and not overwrite_charts:
                         print(f"Skipping {icao} ({folder_name}): Charts folder already contains files.\n")
                         continue
                     # ------------------------------------------
@@ -139,7 +139,7 @@ class BaseAIPScraper(ABC):
                         if self.is_debug:
                             print(f"Debug is on, won't delete anything.\n")
                         else:
-                            if update_charts and existing_pdfs:
+                            if overwrite_charts and existing_pdfs:
                                 if candidates:
                                     deleted_count = 0
                                     for pdf_file in existing_pdfs:
