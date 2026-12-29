@@ -3,8 +3,8 @@ import re
 import time
 from base_web_scrapper import BaseAIPScraper
 
-URL = "file:///Z:/Downloads/1795174847862_AIS_EAIP_ISO_26NOV2026/eAIP/html/eAIP/"
-
+URL = "file:///C:/Projects/Python/MSFS2020/MSFSChartWebScrapper/AIP-Portugal/eAIP/html/eAIP/"
+# https://www.nav.pt/en/contingencyais go download latest airac
 
 class PortugalScraper(BaseAIPScraper):
     def __init__(self, *args, **kwargs):
@@ -23,6 +23,9 @@ class PortugalScraper(BaseAIPScraper):
 
     def get_icao_prefixes(self) -> tuple:
         return ("LP",)
+
+    def get_current_url(self, page) -> str:
+        return URL
 
     def setup_session(self, page):
         pass

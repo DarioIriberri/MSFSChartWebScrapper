@@ -28,6 +28,9 @@ class SwitzerlandScraper(BaseAIPScraper):
     def get_icao_prefixes(self) -> tuple:
         return ("LS",)
 
+    def get_current_url(self, page) -> str:
+        return URL
+
     def setup_session(self, page):
         print(f"[INFO] Navigating to EAD Basic login: {URL_LOGIN}")
         page.goto(URL_LOGIN, wait_until="domcontentloaded", timeout=30000)
@@ -37,7 +40,7 @@ class SwitzerlandScraper(BaseAIPScraper):
         # If already authenticated or redirected away from the login form, go straight to AIP Library
         if page.locator("#usernameField").count() == 0 and page.locator('input[name="j_username"]').count() == 0:
             if "aip_overview.faces" not in page.url:
-                page.goto(URL, wait_until="domcontentloaded", timeout=30000)
+                page.goto(self.get_current_url(page), wait_until="domcontentloaded", timeout=30000)
             return
 
         page.wait_for_selector("#usernameField, input[name='j_username']", timeout=15000)

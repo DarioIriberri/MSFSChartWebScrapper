@@ -15,7 +15,6 @@ class ItalyScraper(BaseAIPScraper):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.menu_html = ""
-        self.current_url = None
         # Broaden allowed types with keywords found in ENAV chart titles
         self.allowed_tokens = (
             "SID",

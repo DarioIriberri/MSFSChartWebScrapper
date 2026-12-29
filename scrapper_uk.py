@@ -2,8 +2,7 @@ import re
 from urllib.parse import urljoin
 from base_web_scrapper import BaseAIPScraper
 
-AIRAC_CYCLE = "2026-12-24-AIRAC"
-BASE_EAIP_URL = f"https://www.aurora.nats.co.uk/htmlAIP/Publications/{AIRAC_CYCLE}/html/eAIP/"
+URL = "https://nats-uk.ead-it.com/cms-nats/opencms/en/Publications/AIP/"
 
 
 class UKScraper(BaseAIPScraper):
@@ -40,10 +39,30 @@ class UKScraper(BaseAIPScraper):
     def get_icao_prefixes(self) -> tuple:
         return ("EG",)
 
+    def get_current_url(self, page) -> str:
+        page.goto(URL, wait_until="domcontentloaded", timeout=30000)
+
+        href = (
+            page.locator("a[href*='/htmlAIP/Publications/'][href*='index-en-GB.html']")
+            .first.get_attribute("href")
+            or ""
+        ).strip()
+        full_url = urljoin(page.url or URL, href)
+
+        marker = "/htmlAIP/Publications/"
+        tail = "/html/index-en-GB.html"
+        if marker in full_url and tail in full_url:
+            cycle = full_url.split(marker, 1)[1].split(tail, 1)[0]
+            if cycle and "/" not in cycle:
+                return f"https://www.aurora.nats.co.uk/htmlAIP/Publications/{cycle}/html/eAIP/"
+
+        raise RuntimeError(f"No se pudo extraer el ciclo AIRAC desde {full_url}")
+
     def setup_session(self, page):
         page.set_extra_http_headers({
             "Accept-Language": "en-GB,en;q=0.9",
         })
+        self.current_url = self.get_current_url(page)
 
     def _collect_from_scope(self, scope, base_url: str, icao: str, seen_urls: set, charts: list):
         last_title = ""
@@ -79,7 +98,7 @@ class UKScraper(BaseAIPScraper):
 
     def process_airport(self, page, icao: str):
         icao = (icao or "").strip().upper()
-        aerodrome_url = urljoin(BASE_EAIP_URL, f"EG-AD-2.{icao}-en-GB.html")
+        aerodrome_url = urljoin(self.current_url, f"EG-AD-2.{icao}-en-GB.html")
 
         response = page.goto(aerodrome_url, wait_until="domcontentloaded", timeout=30000)
         try:

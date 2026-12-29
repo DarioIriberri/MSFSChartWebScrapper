@@ -3,18 +3,28 @@ import time
 from pathlib import Path
 from base_web_scrapper import BaseAIPScraper
 
-URL = "https://eaip.lvnl.nl/AIRAC%20AMDT%2011-2026_2026_10_29/eAIP/"
+URL = "https://eaip.lvnl.nl/"
+# URL = "https://eaip.lvnl.nl/AIRAC%20AMDT%2011-2026_2026_10_29/eAIP/"
 
 class NetherlandsScraper(BaseAIPScraper):
     def get_icao_prefixes(self) -> tuple:
         return ("EH",)
 
+    def get_current_url(self, page) -> str:
+        # Load the AIRAC index page and grab the green-highlighted active cycle
+        page.goto(URL, wait_until="domcontentloaded", timeout=30000)
+        href = page.locator('td[style*="#ADFF2F"] a').first.get_attribute("href")
+        final_url = urljoin(page.url, href.replace("\\", "/"))
+        final_url = urljoin(final_url, "eAIP/menu.html")
+
+        return final_url
+
     def setup_session(self, page):
-        pass
+        self.current_url = self.get_current_url(page)
 
     def process_airport(self, page, icao: str):
         # Build the aerodrome page URL using urljoin
-        aerodrome_url = urljoin(URL, f"EH-AD 2 {icao} 1-en-GB.html")
+        aerodrome_url = urljoin( self.current_url, f"EH-AD 2 {icao} 1-en-GB.html")
         page.goto(aerodrome_url, wait_until="networkidle", timeout=30000)
         time.sleep(2)
 
@@ -27,7 +37,7 @@ class NetherlandsScraper(BaseAIPScraper):
                 continue
 
             # urljoin cleanly resolves absolute, relative, and leading-slash URLs
-            full_url = urljoin(URL, href)
+            full_url = urljoin( self.current_url, href)
 
             try:
                 link_text = locator.inner_text().strip()

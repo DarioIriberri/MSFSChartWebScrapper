@@ -14,6 +14,7 @@ class BaseAIPScraper(ABC):
     def __init__(self, base_dir, debug: bool):
         self.base_dir = Path(base_dir)
         self.is_debug = debug
+        self.current_url = None
         self.allowed_tokens = ("ADC", "APDC", "GMC", "IAC", "SID", "STAR", "TRANSITION")
         self.excluded_tokens = ()
 

@@ -12,7 +12,7 @@ from scrapper_uk import UKScraper
 from scrapper_ireland import IrelandScraper
 
 BASE_DIR = r"Z:\MSFS2020\Airports\Airport Charts"
-OVERWRITE_CHARTS = False
+OVERWRITE_CHARTS = True
 DEBUG = False
 PAUSE = 1
 
@@ -63,7 +63,7 @@ if __name__ == "__main__":
 
     # Run a subset without commenting/uncommenting functions
     # run_countries(["spain", "italy", "france"])
-    run_countries(["germany"])
+    run_countries(["ireland"])
     # Or run everything:
     # run_countries()
 

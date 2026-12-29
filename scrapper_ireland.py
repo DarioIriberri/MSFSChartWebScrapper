@@ -2,8 +2,9 @@ import re
 from urllib.parse import urljoin
 from base_web_scrapper import BaseAIPScraper
 
-AIRAC_CYCLE = "2026-11-26-AIRAC"
-BASE_EAIP_URL = f"https://www.airnav.ie/AIRAC/{AIRAC_CYCLE}/html/eAIP/"
+# AIRAC_CYCLE = "2026-11-26-AIRAC"
+# BASE_EAIP_URL = f"https://www.airnav.ie/AIRAC/{AIRAC_CYCLE}/html/eAIP/"
+URL = "https://www.airnav.ie/air-traffic-management/aeronautical-information-management"
 
 
 class IrelandScraper(BaseAIPScraper):
@@ -44,9 +45,30 @@ class IrelandScraper(BaseAIPScraper):
     def get_icao_prefixes(self) -> tuple:
         return ("EI",)
 
+    def get_current_url(self, page) -> str:
+        page.goto(URL, wait_until="domcontentloaded", timeout=30000)
+
+        locator = page.locator("a[href*='/AIRAC/']")
+        count = locator.count()
+        marker = "/AIRAC/"
+
+        for i in range(count):
+            href = (locator.nth(i).get_attribute("href") or "").strip()
+            if not href:
+                continue
+            full_url = urljoin(page.url or URL, href)
+            if marker not in full_url:
+                continue
+
+            after_marker = full_url.split(marker, 1)[1]
+            cycle = after_marker.split("/", 1)[0].strip()
+            if cycle.endswith("-AIRAC"):
+                return f"https://www.airnav.ie/AIRAC/{cycle}/html/eAIP/"
+
+        return URL
+
     def setup_session(self, page):
-        # Required by BaseAIPScraper abstract interface; no extra headers needed
-        pass
+        self.current_url = self.get_current_url(page)
 
     def _collect_from_scope(self, scope, base_url: str, icao: str, seen_urls: set, charts: list):
         last_title = ""
@@ -103,7 +125,7 @@ class IrelandScraper(BaseAIPScraper):
 
     def process_airport(self, page, icao: str):
         icao = (icao or "").strip().upper()
-        aerodrome_url = urljoin(BASE_EAIP_URL, f"EI-AD-2.{icao}-en-IE.html")
+        aerodrome_url = urljoin(self.current_url, f"EI-AD-2.{icao}-en-IE.html")
 
         response = page.goto(aerodrome_url, wait_until="domcontentloaded", timeout=30000)
         try:
