@@ -22,3 +22,12 @@
 /MSFS2020 Launcher/build/MSFS2020 Launcher/localpycs/struct.pyc
 /MSFS2020 Launcher/build/MSFS2020 Launcher/warn-MSFS2020 Launcher.txt
 /MSFS2020 Launcher/build/MSFS2020 Launcher/xref-MSFS2020 Launcher.html
+/.idea/.gitignore
+/.idea/Chart Web Scrapper.iml
+/.idea/inspectionProfiles/profiles_settings.xml
+/.idea/misc.xml
+/.idea/modules.xml
+/.idea/vcs.xml
+/__pycache__/base_web_scrapper.cpython-313.pyc
+/__pycache__/scrapper_france.cpython-313.pyc
+/__pycache__/scrapper_spain.cpython-313.pyc

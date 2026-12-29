@@ -10,11 +10,15 @@ class SpainScraper(BaseAIPScraper):
     def get_icao_prefixes(self) -> tuple:
         return ("LE", "GC")
 
+    def get_current_url(self, page) -> str:
+        return URL
+
     def setup_session(self, page):
         pass
 
     def process_airport(self, page, icao: str):
-        page.goto(URL, wait_until="networkidle", timeout=30000)
+        current_url = self.get_current_url(page)
+        page.goto(current_url, wait_until="networkidle", timeout=30000)
         time.sleep(4)
 
         pdf_locators = page.locator("a[href*='.pdf']").all()
@@ -26,7 +30,7 @@ class SpainScraper(BaseAIPScraper):
                 continue
 
             # urljoin cleanly resolves whether it is relative, absolute, or starts with /
-            full_url = urljoin(URL, href)
+            full_url = urljoin(current_url, href)
 
             try:
                 row = locator.locator("xpath=ancestor::tr")

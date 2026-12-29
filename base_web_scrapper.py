@@ -10,13 +10,18 @@ from playwright.sync_api import sync_playwright
 
 
 class BaseAIPScraper(ABC):
-    def __init__(self, base_dir: str):
+    def __init__(self, base_dir, debug: str):
         self.base_dir = Path(base_dir)
+        self.is_debug = debug
         self.allowed_tokens = ("ADC", "APDC", "GMC", "IAC", "SID", "STAR", "TRANSITION")
         self.excluded_tokens = ()
 
     @abstractmethod
     def get_icao_prefixes(self) -> str:
+        pass
+
+    @abstractmethod
+    def get_current_url(self, page) -> str:
         pass
 
     @abstractmethod
@@ -101,7 +106,7 @@ class BaseAIPScraper(ABC):
 
                     # --- CHECK IF CHARTS FOLDER EXISTS AND IS NOT EMPTY ---
                     if existing_pdfs and not update_charts:
-                        print(f"Skipping {icao} ({folder_name}): 'Charts' folder already exists and contains files.\n")
+                        print(f"Skipping {icao} ({folder_name}): Charts folder already contains files.\n")
                         continue
                     # ------------------------------------------
                     charts_dir.mkdir(exist_ok=True)
@@ -131,26 +136,31 @@ class BaseAIPScraper(ABC):
 
                             candidates.append((full_url, filename))
 
-                        if update_charts and existing_pdfs:
-                            if candidates:
-                                deleted_count = 0
-                                for pdf_file in existing_pdfs:
-                                    try:
-                                        pdf_file.unlink()
-                                        deleted_count += 1
-                                    except OSError as del_err:
-                                        print(f"  Warning: could not delete {pdf_file.name}: {del_err}")
-                                print(f"Removed {deleted_count} existing PDF(s) in {charts_dir} for refresh.")
-                            else:
-                                print(f"Warning: no valid charts matched for {icao}; keeping {len(existing_pdfs)} existing PDF(s).\n")
-                                continue
+                        if self.is_debug:
+                            print(f"Debug is on, won't delete anything.\n")
+                        else:
+                            if update_charts and existing_pdfs:
+                                if candidates:
+                                    deleted_count = 0
+                                    for pdf_file in existing_pdfs:
+                                        try:
+                                            pdf_file.unlink()
+                                            deleted_count += 1
+                                        except OSError as del_err:
+                                            print(f"  Warning: could not delete {pdf_file.name}: {del_err}")
+                                    print(f"Removed {deleted_count} existing PDF(s) in {charts_dir} for refresh.")
+                                else:
+                                    print(f"Warning: no valid charts matched for {icao}; keeping {len(existing_pdfs)} existing PDF(s).\n")
+                                    continue
 
                         downloaded_count = 0
                         for full_url, filename in candidates:
                             print(filename.upper())
                             file_path = charts_dir / filename
 
-                            if self.download_file(full_url, file_path, page):
+                            if self.is_debug:
+                                downloaded_count += 1
+                            elif self.download_file(full_url, file_path, page):
                                 downloaded_count += 1
                                 time.sleep(pause)
 
