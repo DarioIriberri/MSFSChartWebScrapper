@@ -64,7 +64,7 @@ class FranceScraper(BaseAIPScraper):
         # Build the aerodrome page URL using urljoin
         aerodrome_url = urljoin(current_url, f"FR-AD-2.{icao}-fr-FR.html")
         page.goto(aerodrome_url, wait_until="networkidle", timeout=30000)
-        time.sleep(2)
+        # time.sleep(2)
 
         pdf_locators = page.locator("a[href*='.pdf']").all()
         charts = []

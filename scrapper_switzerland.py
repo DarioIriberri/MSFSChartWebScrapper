@@ -35,7 +35,7 @@ class SwitzerlandScraper(BaseAIPScraper):
         print(f"[INFO] Navigating to EAD Basic login: {URL_LOGIN}")
         page.goto(URL_LOGIN, wait_until="domcontentloaded", timeout=30000)
 
-        time.sleep(1)
+        # time.sleep(1)
 
         # If already authenticated or redirected away from the login form, go straight to AIP Library
         if page.locator("#usernameField").count() == 0 and page.locator('input[name="j_username"]').count() == 0:
@@ -81,7 +81,7 @@ class SwitzerlandScraper(BaseAIPScraper):
                 timeout=10000,
             )
 
-            time.sleep(1)
+            # time.sleep(1)
         except PlaywrightTimeoutError:
             # Modal was not displayed in this session
             pass

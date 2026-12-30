@@ -16,7 +16,7 @@ from scrapper_ireland import IrelandScraper
 
 BASE_DIR = r"Z:\MSFS2020\Airports\Airport Charts"
 OVERWRITE_CHARTS = False
-DEBUG = True
+DEBUG = False
 PAUSE = 0
 MAX_WORKERS = 10
 
@@ -119,9 +119,9 @@ if __name__ == "__main__":
     # run_countries_threaded(["italy", "spain", "france"])
 
     # Or run everything:
-    # run_countries_threaded()
+    run_countries_threaded()
 
     #Or run the safe combo:
-    download_and_heal()
+    # download_and_heal()
 
     print(f"\n=== ALL PROCESSES COMPLETED! ({time.perf_counter() - t0:.1f}s) ===")

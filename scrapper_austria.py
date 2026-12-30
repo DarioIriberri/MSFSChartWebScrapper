@@ -48,7 +48,7 @@ class AustriaScraper(BaseAIPScraper):
     def process_airport(self, page, icao: str):
         aerodrome_url = urljoin(self.current_url, f"ad_2_{icao.lower()}.htm")
         page.goto(aerodrome_url, wait_until="networkidle", timeout=30000)
-        time.sleep(2)
+        # time.sleep(2)
 
         pdf_locators = page.locator("a[href*='.pdf']").all()
         charts = []

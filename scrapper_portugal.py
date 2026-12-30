@@ -4,7 +4,8 @@ import time
 from base_web_scrapper import BaseAIPScraper
 
 URL = "file:///C:/Projects/Python/MSFS2020/MSFSChartWebScrapper/AIP-Portugal/eAIP/html/eAIP/"
-# https://www.nav.pt/en/contingencyais go download latest airac
+# https://ais.nav.pt/ to check if the web is still toast
+# https://www.nav.pt/en/contingencyais to download latest airac
 
 class PortugalScraper(BaseAIPScraper):
     def __init__(self, *args, **kwargs):
@@ -33,7 +34,7 @@ class PortugalScraper(BaseAIPScraper):
     def process_airport(self, page, icao: str):
         aerodrome_url = urljoin(URL, f"LP-AD-2.{icao}-en-PT.html")
         page.goto(aerodrome_url, wait_until="networkidle", timeout=30000)
-        time.sleep(2)
+        # time.sleep(2)
 
         charts = []
         # Locate PDF links inside the charts table (AD 2.24)

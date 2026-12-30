@@ -127,7 +127,7 @@ class ItalyScraper(BaseAIPScraper):
         )
 
         # Keep session open briefly to allow inspection/further navigation
-        time.sleep(3)
+        # time.sleep(3)
 
         self.menu_html = html_content
         return html_content
