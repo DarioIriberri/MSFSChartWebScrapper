@@ -21,7 +21,8 @@ from scrapper_ireland import IrelandScraper
 BASE_DIR = r"Z:\MSFS2020\Airports\Airport Charts"
 OVERWRITE_CHARTS = False
 DEBUG = False
-BACKUP_AND_CLEAN_CHARTS = True
+# BACKUP_AND_CLEAN_CHARTS = True
+BACKUP_AND_CLEAN_CHARTS = False
 PAUSE = 0
 MAX_WORKERS = 10
 
@@ -120,7 +121,7 @@ def _run_job(
     job: CountryJob,
     overwrite_charts: bool,
     worker_id: int,
-) -> tuple[str, bool, str, float]:
+) -> tuple[str, bool, str, float, dict]:
     t0 = time.perf_counter()
     scraper = job.scraper_cls(BASE_DIR, DEBUG, worker_id=worker_id)
     tid = threading.get_ident()
@@ -136,29 +137,33 @@ def _run_job(
         total = stats.get("airports_total", 0)
         failed_ap = stats.get("airports_failed", 0)
         ok_ap = stats.get("airports_ok", total - failed_ap)
+        failed_icaos = list(stats.get("failed_airports") or [])
 
         if total == 0:
-            return (job.key, False, "0 airports matched", time.perf_counter() - t0)
+            return (job.key, False, "0 airports matched", time.perf_counter() - t0, stats)
         if failed_ap > 0:
-            return (job.key, False, f"{ok_ap}/{total} airports OK ({failed_ap} failed)", time.perf_counter() - t0)
-        return (job.key, True, f"OK ({ok_ap}/{total})", time.perf_counter() - t0)
+            suffix = f": {', '.join(failed_icaos)}" if failed_icaos else ""
+            return (job.key, False, f"{ok_ap}/{total} airports OK ({failed_ap} failed{suffix})", time.perf_counter() - t0, stats)
+        return (job.key, True, f"OK ({ok_ap}/{total})", time.perf_counter() - t0, stats)
     except Exception as exc:
-        return (job.key, False, str(exc), time.perf_counter() - t0)
+        return (job.key, False, str(exc), time.perf_counter() - t0, {})
 
 
 def run_countries_threaded(
     selected_keys: list[str] | set[str] | None = None,
     overwrite_charts: bool | None = None,
+    backup_and_clean_charts: bool | None = None,
 ) -> None:
 
     t0 = time.perf_counter()
     effective_overwrite = OVERWRITE_CHARTS if overwrite_charts is None else overwrite_charts
+    effective_backup_and_clean = BACKUP_AND_CLEAN_CHARTS if backup_and_clean_charts is None else backup_and_clean_charts
     jobs = _resolve_jobs(selected_keys)
 
-    if BACKUP_AND_CLEAN_CHARTS and jobs:
+    if effective_backup_and_clean and jobs:
         backup_and_clean_pdfs(BASE_DIR, jobs, debug=DEBUG)
 
-    results: list[tuple[str, bool, str, float]] = []
+    results: list[tuple[str, bool, str, float, dict]] = []
     num_workers = max(1, min(MAX_WORKERS, len(jobs)))
     if jobs:
         with ThreadPoolExecutor(max_workers=num_workers) as pool:
@@ -172,21 +177,24 @@ def run_countries_threaded(
     elapsed_total = time.perf_counter() - t0
 
     print("\n=== SUMMARY ===")
-    for key, ok, info, elapsed in results:
+    for key, ok, info, elapsed, _ in results:
         status = "OK" if ok else "ERROR"
         print(f"  {key:<12} {status:<5} {elapsed:6.1f}s  {info}")
 
-    failed = [key for key, ok, _, _ in results if not ok]
+    failed = [
+        f"{k} [{', '.join(s.get('failed_airports') or [])}]" if s.get("failed_airports") else k
+        for k, ok, _, _, s in results if not ok
+    ]
     if failed:
-        print(f"\n[WARN] Total: {elapsed_total:.1f}s | Errors in: {', '.join(failed)}")
+        print(f"\n[WARN] Total: {elapsed_total:.1f}s")
     else:
         print(f"\n[INFO] Total: {elapsed_total:.1f}s | All OK")
 
 
 def download_and_heal() -> None:
     # Run a full overwrite pass first, then retry passes to catch transient failures
-    run_countries_threaded(overwrite_charts=True)
-    run_countries_threaded(overwrite_charts=False)
+    run_countries_threaded(overwrite_charts=True, backup_and_clean_charts=True)
+    run_countries_threaded(overwrite_charts=False, backup_and_clean_charts=False)
     # run_countries_threaded(overwrite_charts=False)
 
 
@@ -196,7 +204,7 @@ if __name__ == "__main__":
 
     # Pass a list to preserve explicit order, a set for unordered subset, or None for all
     # run_countries_threaded(["netherlands"])
-    # run_countries_threaded(["italy", "spain", "france"])
+    # run_countries_threaded(["italy", "france"])
 
     # Or run everything:
     run_countries_threaded()

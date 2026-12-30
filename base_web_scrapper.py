@@ -18,10 +18,11 @@ class BaseAIPScraper(ABC):
         self.current_url = None
         self.allowed_tokens = ("ADC", "APDC", "GMC", "IAC", "SID", "STAR", "TRANSITION")
         self.excluded_tokens = ()
-        self.last_stats: dict[str, int] = {
+        self.last_stats: dict[str, object] = {
             "airports_total": 0,
             "airports_ok": 0,
             "airports_failed": 0,
+            "failed_airports": [],
         }
 
     def _worker_tag(self) -> str:
@@ -101,11 +102,12 @@ class BaseAIPScraper(ABC):
     def execute(self, headless=True, overwrite_charts=False, pause=1):
         tag = self._worker_tag()
         airports_total = 0
-        airports_failed = 0
+        failed_airports: list[str] = []
         self.last_stats = {
             "airports_total": 0,
             "airports_ok": 0,
             "airports_failed": 0,
+            "failed_airports": [],
         }
 
         with sync_playwright() as p:
@@ -130,6 +132,7 @@ class BaseAIPScraper(ABC):
                         print(f"{tag} Processing airport: {icao} ({folder_name})\n")
 
                         charts_dir.mkdir(exist_ok=True)
+                        airport_failed = False
 
                         try:
                             charts = self.process_airport(page, icao)
@@ -162,50 +165,55 @@ class BaseAIPScraper(ABC):
                                     f"{tag} Warning: no valid charts matched for {icao}; "
                                     f"keeping {existing_count} existing PDF(s).\n"
                                 )
-                                airports_failed += 1
-                                continue
+                                airport_failed = True
+                            else:
+                                downloaded_count = 0
+                                skipped_count = 0
+                                failed_count = 0
+                                for full_url, filename in candidates:
+                                    file_path = charts_dir / filename
 
-                            downloaded_count = 0
-                            skipped_count = 0
-                            failed_count = 0
-                            for full_url, filename in candidates:
-                                file_path = charts_dir / filename
+                                    # Skip existing non-empty PDFs when overwrite is disabled
+                                    if not overwrite_charts and file_path.exists() and file_path.stat().st_size > 0:
+                                        print(f"{tag} [SKIPPED] {filename.upper()}")
+                                        skipped_count += 1
+                                        continue
 
-                                # Skip existing non-empty PDFs when overwrite is disabled
-                                if not overwrite_charts and file_path.exists() and file_path.stat().st_size > 0:
-                                    print(f"{tag} [SKIPPED] {filename.upper()}")
-                                    skipped_count += 1
-                                    continue
+                                    if self.is_debug:
+                                        print(f"{tag} [DEBUG] {filename.upper()}")
+                                        downloaded_count += 1
+                                    elif self.download_file(full_url, file_path, page):
+                                        print(f"{tag} [OK] {filename.upper()}")
+                                        downloaded_count += 1
+                                        time.sleep(pause)
+                                    else:
+                                        failed_count += 1
 
-                                if self.is_debug:
-                                    print(f"{tag} [DEBUG] {filename.upper()}")
-                                    downloaded_count += 1
-                                elif self.download_file(full_url, file_path, page):
-                                    print(f"{tag} [OK] {filename.upper()}")
-                                    downloaded_count += 1
-                                    time.sleep(pause)
-                                else:
-                                    failed_count += 1
+                                # Only mark as failed if every candidate failed (nothing saved or skipped)
+                                if downloaded_count == 0 and skipped_count == 0:
+                                    airport_failed = True
 
-                            if downloaded_count == 0:
-                                airports_failed += 1
-
-                            print(
-                                f"\n{tag} -> Done! {downloaded_count} saved, {skipped_count} skipped, "
-                                f"{failed_count} failed in {charts_dir}\n"
-                            )
+                                print(
+                                    f"\n{tag} -> Done! {downloaded_count} saved, {skipped_count} skipped, "
+                                    f"{failed_count} failed in {charts_dir}\n"
+                                )
 
                         except Exception as e:
-                            airports_failed += 1
+                            airport_failed = True
                             print(f"{tag} Error processing {icao}: {e}\n")
+
+                        if airport_failed and icao not in failed_airports:
+                            failed_airports.append(icao)
             finally:
                 context.close()
                 browser.close()
 
         print(f"{tag} Download process completed!")
+        airports_failed = len(failed_airports)
         self.last_stats = {
             "airports_total": airports_total,
-            "airports_ok": airports_total - airports_failed,
+            "airports_ok": max(0, airports_total - airports_failed),
             "airports_failed": airports_failed,
+            "failed_airports": failed_airports,
         }
         return self.last_stats
