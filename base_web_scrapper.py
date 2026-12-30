@@ -8,15 +8,22 @@ from urllib.parse import urlparse
 from urllib.request import url2pathname
 from playwright.sync_api import sync_playwright
 from urllib.parse import unquote
+import threading
 
 
 class BaseAIPScraper(ABC):
-    def __init__(self, base_dir, debug: bool):
+    def __init__(self, base_dir, debug: bool, worker_id: int | None = None):
         self.base_dir = Path(base_dir)
         self.is_debug = debug
+        self.worker_id = worker_id
         self.current_url = None
         self.allowed_tokens = ("ADC", "APDC", "GMC", "IAC", "SID", "STAR", "TRANSITION")
         self.excluded_tokens = ()
+
+    def _worker_tag(self) -> str:
+        tid = threading.get_ident()
+        w = str(self.worker_id) if self.worker_id is not None else "1"
+        return f"[W{w} - T{tid}]"
 
     @abstractmethod
     def get_icao_prefixes(self) -> str:
@@ -57,12 +64,13 @@ class BaseAIPScraper(ABC):
     def download_file(self, full_url: str, file_path: Path, page=None) -> bool:
         """Downloads a file over HTTP(S) or copies it directly when using a local file:// URL."""
         readable_url = unquote(full_url)
+        tag = self._worker_tag()
         try:
             parsed = urlparse(full_url)
             if parsed.scheme == "file":
                 local_source = Path(url2pathname(parsed.path))
                 if not local_source.is_file():
-                    print(f"  [FAIL] {file_path.name} -> Local file not found: {local_source}")
+                    print(f"  {tag} [FAIL] {file_path.name} -> Local file not found: {local_source}")
                     return False
                 shutil.copy2(local_source, file_path)
                 return True
@@ -73,20 +81,21 @@ class BaseAIPScraper(ABC):
                     with open(file_path, "wb") as f:
                         f.write(response.body())
                     return True
-                print(f"  [FAIL] {file_path.name} -> HTTP {response.status} ({readable_url})")
+                print(f"  {tag} [FAIL] {file_path.name} -> HTTP {response.status} ({readable_url})")
             else:
                 response = requests.get(full_url, timeout=15, verify=True)
                 if response.status_code == 200:
                     with open(file_path, "wb") as f:
                         f.write(response.content)
                     return True
-                print(f"  [FAIL] {file_path.name} -> HTTP {response.status_code} ({readable_url})")
+                print(f"  {tag} [FAIL] {file_path.name} -> HTTP {response.status_code} ({readable_url})")
         except Exception as e:
-            print(f"  [FAIL] {file_path.name} -> {e} ({readable_url})")
+            print(f"  {tag} [FAIL] {file_path.name} -> {e} ({readable_url})")
 
         return False
 
     def execute(self, headless=True, overwrite_charts=False, pause=1):
+        tag = self._worker_tag()
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=headless)
             context = browser.new_context()
@@ -105,7 +114,7 @@ class BaseAIPScraper(ABC):
                     if not icao.startswith(prefix):
                         continue
 
-                    print(f"Processing airport: {icao} ({folder_name})\n")
+                    print(f"{tag} Processing airport: {icao} ({folder_name})\n")
 
                     charts_dir.mkdir(exist_ok=True)
 
@@ -137,7 +146,7 @@ class BaseAIPScraper(ABC):
                         if not candidates:
                             existing_count = len(list(charts_dir.glob("*.pdf")))
                             print(
-                                f"Warning: no valid charts matched for {icao}; "
+                                f"{tag} Warning: no valid charts matched for {icao}; "
                                 f"keeping {existing_count} existing PDF(s).\n"
                             )
                             continue
@@ -150,27 +159,28 @@ class BaseAIPScraper(ABC):
 
                             # Skip existing non-empty PDFs when overwrite is disabled
                             if not overwrite_charts and file_path.exists() and file_path.stat().st_size > 0:
-                                print(f"[SKIPPED] {filename.upper()}")
+                                print(f"{tag} [SKIPPED] {filename.upper()}")
                                 skipped_count += 1
                                 continue
 
                             if self.is_debug:
-                                print(f"[DEBUG] {filename.upper()}")
+                                print(f"{tag} [DEBUG] {filename.upper()}")
                                 downloaded_count += 1
                             elif self.download_file(full_url, file_path, page):
-                                print(f"[OK] {filename.upper()}")
+                                print(f"{tag} [OK] {filename.upper()}")
                                 downloaded_count += 1
                                 time.sleep(pause)
                             else:
                                 failed_count += 1
 
                         print(
-                            f"\n-> Done! {downloaded_count} saved, {skipped_count} skipped, "
+                            f"\n{tag} -> Done! {downloaded_count} saved, {skipped_count} skipped, "
                             f"{failed_count} failed in {charts_dir}\n"
                         )
 
+
                     except Exception as e:
-                        print(f"Error processing {icao}: {e}\n")
+                        print(f"{tag} Error processing {icao}: {e}\n")
 
             browser.close()
-            print("Download process completed!")
+            print(f"{tag} Download process completed!")

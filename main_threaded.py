@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from threading import Lock
 import time
+import threading
 
 from scrapper_spain import SpainScraper
 from scrapper_france import FranceScraper
@@ -15,8 +16,8 @@ from scrapper_uk import UKScraper
 from scrapper_ireland import IrelandScraper
 
 BASE_DIR = r"Z:\MSFS2020\Airports\Airport Charts"
-OVERWRITE_CHARTS = False
-DEBUG = False
+OVERWRITE_CHARTS = True
+DEBUG = True
 PAUSE = 0
 MAX_WORKERS = 10
 
@@ -45,13 +46,18 @@ COUNTRIES = [
 ]
 
 
-def _run_job(job: CountryJob, overwrite_charts: bool) -> tuple[str, bool, str, float]:
+def _run_job(
+    job: CountryJob,
+    overwrite_charts: bool,
+    worker_id: int,
+) -> tuple[str, bool, str, float]:
     # Instantiate per thread so each worker keeps its own scraper state
     t0 = time.perf_counter()
-    scraper = job.scraper_cls(BASE_DIR, DEBUG)
+    scraper = job.scraper_cls(BASE_DIR, DEBUG, worker_id=worker_id)
+    tid = threading.get_ident()
     try:
         with print_lock:
-            print(f"\n--- [{job.key}] Starting {job.label} ---")
+            print(f"\n--- [W-{worker_id}/T-{tid}] [{job.key}] Starting {job.label} ---")
         scraper.execute(
             headless=job.headless,
             overwrite_charts=overwrite_charts,
@@ -83,8 +89,8 @@ def run_countries_threaded(
     if jobs:
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures = {
-                pool.submit(_run_job, job, effective_overwrite): job.key
-                for job in jobs
+                pool.submit(_run_job, job, effective_overwrite, idx): job.key
+                for idx, job in enumerate(jobs, start=1)
             }
             for fut in as_completed(futures):
                 results.append(fut.result())
