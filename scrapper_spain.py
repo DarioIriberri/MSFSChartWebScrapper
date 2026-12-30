@@ -19,7 +19,7 @@ class SpainScraper(BaseAIPScraper):
     def process_airport(self, page, icao: str):
         current_url = self.get_current_url(page)
         page.goto(current_url, wait_until="networkidle", timeout=30000)
-        time.sleep(4)
+        # time.sleep(4)
 
         pdf_locators = page.locator("a[href*='.pdf']").all()
         charts = []
