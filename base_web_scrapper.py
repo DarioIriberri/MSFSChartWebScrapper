@@ -4,10 +4,9 @@ import os
 from pathlib import Path
 import requests
 import shutil
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
 from urllib.request import url2pathname
 from playwright.sync_api import sync_playwright
-from urllib.parse import unquote
 import threading
 
 
@@ -19,6 +18,11 @@ class BaseAIPScraper(ABC):
         self.current_url = None
         self.allowed_tokens = ("ADC", "APDC", "GMC", "IAC", "SID", "STAR", "TRANSITION")
         self.excluded_tokens = ()
+        self.last_stats: dict[str, int] = {
+            "airports_total": 0,
+            "airports_ok": 0,
+            "airports_failed": 0,
+        }
 
     def _worker_tag(self) -> str:
         tid = threading.get_ident()
@@ -96,91 +100,112 @@ class BaseAIPScraper(ABC):
 
     def execute(self, headless=True, overwrite_charts=False, pause=1):
         tag = self._worker_tag()
+        airports_total = 0
+        airports_failed = 0
+        self.last_stats = {
+            "airports_total": 0,
+            "airports_ok": 0,
+            "airports_failed": 0,
+        }
+
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=headless)
             context = browser.new_context()
             page = context.new_page()
 
-            self.setup_session(page)
+            try:
+                self.setup_session(page)
+                prefix = self.get_icao_prefixes()
 
-            prefix = self.get_icao_prefixes()
+                for folder_name in os.listdir(self.base_dir):
+                    charts_dir = self.base_dir / folder_name
 
-            for folder_name in os.listdir(self.base_dir):
-                charts_dir = self.base_dir / folder_name
+                    if charts_dir.is_dir() and len(folder_name) >= 4:
+                        icao = folder_name[:4].upper()
 
-                if charts_dir.is_dir() and len(folder_name) >= 4:
-                    icao = folder_name[:4].upper()
-
-                    if not icao.startswith(prefix):
-                        continue
-
-                    print(f"{tag} Processing airport: {icao} ({folder_name})\n")
-
-                    charts_dir.mkdir(exist_ok=True)
-
-                    try:
-                        charts = self.process_airport(page, icao)
-
-                        # Build candidate list first so we don't touch existing PDFs if everything gets filtered out
-                        candidates = []
-                        seen_urls = set()
-                        for full_url, desc_text in charts or []:
-                            if not full_url or full_url in seen_urls:
-                                continue
-                            seen_urls.add(full_url)
-
-                            if desc_text:
-                                clean_filename = self.clean_name(desc_text)
-                                filename = f"{icao} {clean_filename}.pdf"
-                            else:
-                                filename = full_url.split("/")[-1].split("?")[0]
-                                filename = self.clean_name(filename)
-                                if not filename.lower().endswith(".pdf"):
-                                    filename = f"{icao}_chart_{len(candidates) + 1}.pdf"
-
-                            if not self._is_allowed_chart(filename.upper()):
-                                continue
-
-                            candidates.append((full_url, filename))
-
-                        if not candidates:
-                            existing_count = len(list(charts_dir.glob("*.pdf")))
-                            print(
-                                f"{tag} Warning: no valid charts matched for {icao}; "
-                                f"keeping {existing_count} existing PDF(s).\n"
-                            )
+                        if not icao.startswith(prefix):
                             continue
 
-                        downloaded_count = 0
-                        skipped_count = 0
-                        failed_count = 0
-                        for full_url, filename in candidates:
-                            file_path = charts_dir / filename
+                        airports_total += 1
+                        print(f"{tag} Processing airport: {icao} ({folder_name})\n")
 
-                            # Skip existing non-empty PDFs when overwrite is disabled
-                            if not overwrite_charts and file_path.exists() and file_path.stat().st_size > 0:
-                                print(f"{tag} [SKIPPED] {filename.upper()}")
-                                skipped_count += 1
+                        charts_dir.mkdir(exist_ok=True)
+
+                        try:
+                            charts = self.process_airport(page, icao)
+
+                            # Build candidate list first so we don't touch existing PDFs if everything gets filtered out
+                            candidates = []
+                            seen_urls = set()
+                            for full_url, desc_text in charts or []:
+                                if not full_url or full_url in seen_urls:
+                                    continue
+                                seen_urls.add(full_url)
+
+                                if desc_text:
+                                    clean_filename = self.clean_name(desc_text)
+                                    filename = f"{icao} {clean_filename}.pdf"
+                                else:
+                                    filename = full_url.split("/")[-1].split("?")[0]
+                                    filename = self.clean_name(filename)
+                                    if not filename.lower().endswith(".pdf"):
+                                        filename = f"{icao}_chart_{len(candidates) + 1}.pdf"
+
+                                if not self._is_allowed_chart(filename.upper()):
+                                    continue
+
+                                candidates.append((full_url, filename))
+
+                            if not candidates:
+                                existing_count = len(list(charts_dir.glob("*.pdf")))
+                                print(
+                                    f"{tag} Warning: no valid charts matched for {icao}; "
+                                    f"keeping {existing_count} existing PDF(s).\n"
+                                )
+                                airports_failed += 1
                                 continue
 
-                            if self.is_debug:
-                                print(f"{tag} [DEBUG] {filename.upper()}")
-                                downloaded_count += 1
-                            elif self.download_file(full_url, file_path, page):
-                                print(f"{tag} [OK] {filename.upper()}")
-                                downloaded_count += 1
-                                time.sleep(pause)
-                            else:
-                                failed_count += 1
+                            downloaded_count = 0
+                            skipped_count = 0
+                            failed_count = 0
+                            for full_url, filename in candidates:
+                                file_path = charts_dir / filename
 
-                        print(
-                            f"\n{tag} -> Done! {downloaded_count} saved, {skipped_count} skipped, "
-                            f"{failed_count} failed in {charts_dir}\n"
-                        )
+                                # Skip existing non-empty PDFs when overwrite is disabled
+                                if not overwrite_charts and file_path.exists() and file_path.stat().st_size > 0:
+                                    print(f"{tag} [SKIPPED] {filename.upper()}")
+                                    skipped_count += 1
+                                    continue
 
+                                if self.is_debug:
+                                    print(f"{tag} [DEBUG] {filename.upper()}")
+                                    downloaded_count += 1
+                                elif self.download_file(full_url, file_path, page):
+                                    print(f"{tag} [OK] {filename.upper()}")
+                                    downloaded_count += 1
+                                    time.sleep(pause)
+                                else:
+                                    failed_count += 1
 
-                    except Exception as e:
-                        print(f"{tag} Error processing {icao}: {e}\n")
+                            if downloaded_count == 0:
+                                airports_failed += 1
 
-            browser.close()
-            print(f"{tag} Download process completed!")
+                            print(
+                                f"\n{tag} -> Done! {downloaded_count} saved, {skipped_count} skipped, "
+                                f"{failed_count} failed in {charts_dir}\n"
+                            )
+
+                        except Exception as e:
+                            airports_failed += 1
+                            print(f"{tag} Error processing {icao}: {e}\n")
+            finally:
+                context.close()
+                browser.close()
+
+        print(f"{tag} Download process completed!")
+        self.last_stats = {
+            "airports_total": airports_total,
+            "airports_ok": airports_total - airports_failed,
+            "airports_failed": airports_failed,
+        }
+        return self.last_stats

@@ -55,3 +55,5 @@ foreach ($rel in ($filesB.Keys | Sort-Object)) {
 }
 
 "`nSummary: OK=$okCount | DIFF=$diffCount | MISSING=$missingCount | EXTRA=$extraCount"
+
+Pause

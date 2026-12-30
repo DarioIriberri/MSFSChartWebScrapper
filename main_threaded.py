@@ -3,6 +3,9 @@ from dataclasses import dataclass
 from threading import Lock
 import time
 import threading
+from datetime import datetime
+import shutil
+from pathlib import Path
 
 from scrapper_spain import SpainScraper
 from scrapper_france import FranceScraper
@@ -16,12 +19,14 @@ from scrapper_uk import UKScraper
 from scrapper_ireland import IrelandScraper
 
 BASE_DIR = r"Z:\MSFS2020\Airports\Airport Charts"
-OVERWRITE_CHARTS = True
-DEBUG = True
+OVERWRITE_CHARTS = False
+DEBUG = False
+BACKUP_AND_CLEAN_CHARTS = True
 PAUSE = 0
 MAX_WORKERS = 10
 
 print_lock = Lock()
+_backup_done = False
 
 
 @dataclass(frozen=True)
@@ -46,12 +51,76 @@ COUNTRIES = [
 ]
 
 
+def _resolve_jobs(selected_keys: list[str] | set[str] | None = None) -> list[CountryJob]:
+    if selected_keys is None:
+        return list(COUNTRIES)
+    if isinstance(selected_keys, list):
+        by_key = {job.key: job for job in COUNTRIES}
+        return [by_key[k] for k in selected_keys if k in by_key]
+    return [job for job in COUNTRIES if job.key in selected_keys]
+
+
+def _get_job_prefixes(jobs: list[CountryJob]) -> tuple[str, ...]:
+    prefixes: list[str] = []
+    for job in jobs:
+        scraper = job.scraper_cls(BASE_DIR, DEBUG)
+        raw = scraper.get_icao_prefixes()
+        if isinstance(raw, (tuple, list, set)):
+            prefixes.extend(str(p).upper() for p in raw if p)
+        elif raw:
+            prefixes.append(str(raw).upper())
+    return tuple(dict.fromkeys(prefixes))
+
+
+def backup_and_clean_pdfs(
+    base_dir: str | Path,
+    jobs: list[CountryJob],
+    debug: bool = DEBUG,
+) -> Path | None:
+
+    global _backup_done
+    if _backup_done:
+        return None
+
+    if debug:
+        print("[BACKUP] DEBUG=True -> skipping backup and PDF cleanup.")
+        return None
+
+    src = Path(base_dir)
+    if not src.exists():
+        print(f"[BACKUP] Source directory does not exist, skipping: {src}")
+        return None
+
+    stamp = datetime.now().strftime("%d-%m-%Y %H-%M-%S")
+    dst = src.parent / f"{src.name} {stamp}"
+
+    print(f"[BACKUP] Copying '{src}' -> '{dst}'...")
+    shutil.copytree(src, dst, dirs_exist_ok=True)
+
+    prefixes = _get_job_prefixes(jobs)
+    removed = 0
+
+    for folder in src.iterdir():
+        if not folder.is_dir() or len(folder.name) < 4:
+            continue
+        icao = folder.name[:4].upper()
+        if prefixes and not icao.startswith(prefixes):
+            continue
+        for pdf in folder.rglob("*.pdf"):
+            if pdf.is_file():
+                pdf.unlink()
+                removed += 1
+
+    _backup_done = True
+    print(f"[BACKUP] Done. Removed {removed} PDF(s) for {[j.key for j in jobs]} in '{src}'.")
+    return dst
+
+
 def _run_job(
     job: CountryJob,
     overwrite_charts: bool,
     worker_id: int,
 ) -> tuple[str, bool, str, float]:
-    # Instantiate per thread so each worker keeps its own scraper state
     t0 = time.perf_counter()
     scraper = job.scraper_cls(BASE_DIR, DEBUG, worker_id=worker_id)
     tid = threading.get_ident()
@@ -63,31 +132,36 @@ def _run_job(
             overwrite_charts=overwrite_charts,
             pause=PAUSE,
         )
-        return (job.key, True, "OK", time.perf_counter() - t0)
+        stats = getattr(scraper, "last_stats", {}) or {}
+        total = stats.get("airports_total", 0)
+        failed_ap = stats.get("airports_failed", 0)
+        ok_ap = stats.get("airports_ok", total - failed_ap)
+
+        if total == 0:
+            return (job.key, False, "0 airports matched", time.perf_counter() - t0)
+        if failed_ap > 0:
+            return (job.key, False, f"{ok_ap}/{total} airports OK ({failed_ap} failed)", time.perf_counter() - t0)
+        return (job.key, True, f"OK ({ok_ap}/{total})", time.perf_counter() - t0)
     except Exception as exc:
         return (job.key, False, str(exc), time.perf_counter() - t0)
 
 
 def run_countries_threaded(
     selected_keys: list[str] | set[str] | None = None,
-    max_workers: int = MAX_WORKERS,
     overwrite_charts: bool | None = None,
 ) -> None:
+
     t0 = time.perf_counter()
     effective_overwrite = OVERWRITE_CHARTS if overwrite_charts is None else overwrite_charts
+    jobs = _resolve_jobs(selected_keys)
 
-    if selected_keys is None:
-        jobs = COUNTRIES
-    elif isinstance(selected_keys, list):
-        by_key = {job.key: job for job in COUNTRIES}
-        jobs = [by_key[k] for k in selected_keys if k in by_key]
-    else:
-        jobs = [job for job in COUNTRIES if job.key in selected_keys]
+    if BACKUP_AND_CLEAN_CHARTS and jobs:
+        backup_and_clean_pdfs(BASE_DIR, jobs, debug=DEBUG)
 
     results: list[tuple[str, bool, str, float]] = []
-
+    num_workers = max(1, min(MAX_WORKERS, len(jobs)))
     if jobs:
-        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        with ThreadPoolExecutor(max_workers=num_workers) as pool:
             futures = {
                 pool.submit(_run_job, job, effective_overwrite, idx): job.key
                 for idx, job in enumerate(jobs, start=1)
@@ -121,13 +195,13 @@ if __name__ == "__main__":
     print("=== STARTING AIP CHARTS DOWNLOAD ===")
 
     # Pass a list to preserve explicit order, a set for unordered subset, or None for all
-    # run_countries_threaded(["germany"])
+    # run_countries_threaded(["netherlands"])
     # run_countries_threaded(["italy", "spain", "france"])
 
     # Or run everything:
     run_countries_threaded()
 
-    #Or run the safe combo:
+    # Or run the safe combo:
     # download_and_heal()
 
     print(f"\n=== ALL PROCESSES COMPLETED! ({time.perf_counter() - t0:.1f}s) ===")

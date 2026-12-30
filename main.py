@@ -1,5 +1,8 @@
 from dataclasses import dataclass
 import time
+from datetime import datetime
+import shutil
+from pathlib import Path
 
 from scrapper_spain import SpainScraper
 from scrapper_france import FranceScraper
@@ -15,7 +18,10 @@ from scrapper_ireland import IrelandScraper
 BASE_DIR = r"Z:\MSFS2020\Airports\Airport Charts"
 OVERWRITE_CHARTS = False
 DEBUG = True
-PAUSE = 1
+BACKUP_AND_CLEAN_CHARTS = False
+PAUSE = 0
+
+_backup_done = False
 
 
 @dataclass(frozen=True)
@@ -40,16 +46,76 @@ COUNTRIES = [
 ]
 
 
+def _resolve_jobs(selected_keys: list[str] | set[str] | None = None) -> list[CountryJob]:
+    if selected_keys is None:
+        return list(COUNTRIES)
+    if isinstance(selected_keys, list):
+        by_key = {job.key: job for job in COUNTRIES}
+        return [by_key[k] for k in selected_keys if k in by_key]
+    return [job for job in COUNTRIES if job.key in selected_keys]
+
+
+def _get_job_prefixes(jobs: list[CountryJob]) -> tuple[str, ...]:
+    prefixes: list[str] = []
+    for job in jobs:
+        scraper = job.scraper_cls(BASE_DIR, DEBUG)
+        raw = scraper.get_icao_prefixes()
+        if isinstance(raw, (tuple, list, set)):
+            prefixes.extend(str(p).upper() for p in raw if p)
+        elif raw:
+            prefixes.append(str(raw).upper())
+    return tuple(dict.fromkeys(prefixes))
+
+
+def backup_and_clean_pdfs(
+    base_dir: str | Path,
+    jobs: list[CountryJob],
+    debug: bool = DEBUG,
+) -> Path | None:
+    global _backup_done
+    if _backup_done:
+        return None
+
+    if debug:
+        print("[BACKUP] DEBUG=True -> skipping backup and PDF cleanup.")
+        return None
+
+    src = Path(base_dir)
+    if not src.exists():
+        print(f"[BACKUP] Source directory does not exist, skipping: {src}")
+        return None
+
+    stamp = datetime.now().strftime("%d-%m-%Y")
+    dst = src.parent / f"{src.name} {stamp}"
+
+    print(f"[BACKUP] Copying '{src}' -> '{dst}'...")
+    shutil.copytree(src, dst, dirs_exist_ok=True)
+
+    prefixes = _get_job_prefixes(jobs)
+    removed = 0
+
+    for folder in src.iterdir():
+        if not folder.is_dir() or len(folder.name) < 4:
+            continue
+        icao = folder.name[:4].upper()
+        if prefixes and not icao.startswith(prefixes):
+            continue
+        for pdf in folder.rglob("*.pdf"):
+            if pdf.is_file():
+                pdf.unlink()
+                removed += 1
+
+    _backup_done = True
+    print(f"[BACKUP] Done. Removed {removed} PDF(s) for {[j.key for j in jobs]} in '{src}'.")
+    return dst
+
+
 def run_countries(selected_keys: list[str] | set[str] | None = None) -> None:
     t0 = time.perf_counter()
+    jobs = _resolve_jobs(selected_keys)
 
-    if selected_keys is None:
-        jobs = COUNTRIES
-    elif isinstance(selected_keys, list):
-        by_key = {job.key: job for job in COUNTRIES}
-        jobs = [by_key[k] for k in selected_keys if k in by_key]
-    else:
-        jobs = [job for job in COUNTRIES if job.key in selected_keys]
+    if BACKUP_AND_CLEAN_CHARTS and jobs:
+        backup_and_clean_pdfs(BASE_DIR, jobs, debug=DEBUG)
 
     results: list[tuple[str, bool, str, float]] = []
 
